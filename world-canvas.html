@@ -1,0 +1,1692 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>世界观画布 · World Canvas</title>
+<style>
+  :root{
+    --bg:#0f1117; --bg2:#161922; --panel:#1c2030; --panel2:#232838;
+    --line:#2c3245; --text:#e6e9f0; --muted:#9aa3b8; --accent:#6ca0ff;
+    --c-role:#ff6b9d; --c-place:#4ecdc4; --c-faction:#ffd166;
+    --c-event:#a78bfa; --c-lore:#6ca0ff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;font-family:-apple-system,"PingFang SC","Microsoft YaHei",Segoe UI,sans-serif;
+    background:var(--bg);color:var(--text);overflow:hidden}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,textarea,select{font-family:inherit}
+
+  /* ===== 顶部工具栏 ===== */
+  .toolbar{position:fixed;top:0;left:0;right:0;height:56px;background:var(--bg2);
+    border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;
+    padding:0 14px;z-index:50;overflow-x:auto}
+  .brand{font-weight:700;font-size:15px;letter-spacing:.5px;white-space:nowrap;
+    display:flex;align-items:center;gap:8px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 10px var(--accent)}
+  .conn{font-size:11px;color:var(--muted);margin-left:6px;white-space:nowrap;
+    border:1px solid var(--line);padding:3px 9px;border-radius:20px}
+  .search{flex:0 0 220px;height:34px;background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;color:var(--text);padding:0 12px;font-size:13px;outline:none}
+  .search:focus{border-color:var(--accent)}
+  .tagfilter{display:flex;gap:6px;align-items:center;overflow-x:auto;flex:1;min-width:0}
+  .tagfilter::-webkit-scrollbar{height:0}
+  .chip{font-size:12px;padding:4px 10px;border-radius:20px;background:var(--panel);
+    border:1px solid var(--line);color:var(--muted);white-space:nowrap;transition:.15s}
+  .chip:hover{color:var(--text)}
+  .chip.active{background:var(--accent);border-color:var(--accent);color:#0b0e16;font-weight:600}
+  .grow{flex:1}
+  .btn{height:34px;padding:0 12px;border-radius:8px;background:var(--panel);
+    border:1px solid var(--line);font-size:13px;color:var(--text);white-space:nowrap;transition:.15s}
+  .btn:hover{background:var(--panel2);border-color:#3a4258}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#0b0e16;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.active-pan{background:var(--accent);border-color:var(--accent);color:#0b0e16;font-weight:600}
+  .viewswitch{display:flex;background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;overflow:hidden}
+  .viewswitch button{height:34px;padding:0 14px;font-size:13px;color:var(--muted)}
+  .viewswitch button.active{background:var(--accent);color:#0b0e16;font-weight:600}
+
+  /* ===== 侧边栏 ===== */
+  .sidebar{position:fixed;left:0;top:56px;bottom:0;width:200px;background:var(--bg2);
+    border-right:1px solid var(--line);padding:16px 14px;z-index:40;display:flex;
+    flex-direction:column;gap:18px;overflow-y:auto}
+  .side-title{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
+    margin-bottom:10px}
+  .legend-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;
+    cursor:pointer;font-size:13px;transition:.15s;user-select:none}
+  .legend-item:hover{background:var(--panel)}
+  .legend-item.off{opacity:.35}
+  .legend-item .swatch{width:12px;height:12px;border-radius:3px;flex:none}
+  .legend-item .cnt{margin-left:auto;font-size:11px;color:var(--muted)}
+  .zoomctl{display:flex;align-items:center;gap:6px}
+  .zoomctl button{width:34px;height:34px;border-radius:8px;background:var(--panel);
+    border:1px solid var(--line);font-size:18px;color:var(--text)}
+  .zoomctl button:hover{background:var(--panel2)}
+  .zoomctl .zval{font-size:12px;color:var(--muted);min-width:42px;text-align:center}
+  .hint{font-size:12px;color:var(--muted);line-height:1.7}
+  .hint b{color:var(--text)}
+
+  /* ===== 主舞台 ===== */
+  .stage{position:fixed;left:200px;top:56px;right:0;bottom:0;overflow:hidden;
+    background:
+      radial-gradient(circle at 1px 1px, #20253a 1px, transparent 0);
+    background-size:26px 26px;background-color:var(--bg)}
+  .canvas{position:absolute;top:0;left:0;width:100%;height:100%;
+    transform-origin:0 0;cursor:grab}
+  .canvas.panning{cursor:grabbing}
+  .canvas.panning *{pointer-events:none}
+  /* 筛选无结果提示 */
+  .empty-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    background:var(--panel);border:1px solid var(--line);color:var(--muted);
+    padding:14px 22px;border-radius:12px;font-size:14px;display:none;z-index:40;pointer-events:none}
+  .empty-hint.show{display:block}
+  /* 右键关系筛选菜单 */
+  .ctx-menu{position:fixed;z-index:90;min-width:180px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.5);
+    padding:8px;display:none;flex-direction:column;gap:4px}
+  .ctx-menu.open{display:flex}
+  .ctx-menu .ctx-title{font-size:13px;font-weight:600;color:var(--text);padding:2px 6px}
+  .ctx-menu .ctx-sub{font-size:11px;color:var(--muted);padding:0 6px 4px}
+  .ctx-menu .ctx-rels{display:flex;flex-direction:column;gap:2px;max-height:210px;overflow-y:auto}
+  .ctx-menu .ctx-btns{display:flex;gap:6px;margin-top:6px}
+  .ctx-menu .ctx-btns .ctx-all{flex:1}
+  .ctx-menu .ctx-rel{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;
+    cursor:pointer;font-size:12.5px;color:var(--text)}
+  .ctx-menu .ctx-rel:hover{background:var(--panel2)}
+  .ctx-menu .ctx-rel .sw{width:10px;height:10px;border-radius:50%;flex:none}
+  .ctx-menu .ctx-rel .ck{width:14px;height:14px;border:1px solid var(--line);border-radius:4px;
+    margin-left:auto;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff}
+  .ctx-menu .ctx-rel.on .ck{background:var(--accent);border-color:var(--accent)}
+  .ctx-menu .ctx-all{width:100%;margin-top:4px;padding:6px;border:1px solid var(--line);
+    border-radius:6px;background:var(--panel2);color:var(--text);font-size:12px;cursor:pointer}
+  .ctx-menu .ctx-all:hover{border-color:var(--accent)}
+  svg.edges{position:absolute;top:0;left:0;width:100%;height:100%;overflow:visible;
+    pointer-events:none}
+  svg.edges line.edge{pointer-events:none;transition:stroke .18s,stroke-width .18s,opacity .18s}
+  svg.edges line.edge.edge-dim{opacity:.13}
+  svg.edges line.edge.edge-lit{stroke-width:3.4;opacity:1;filter:drop-shadow(0 0 3px currentColor)}
+  svg.edges line.edge-hit{pointer-events:stroke;cursor:pointer;stroke:transparent;stroke-width:18;stroke-linecap:round}
+  svg.temp{position:absolute;top:0;left:0;width:100%;height:100%;overflow:visible;
+    pointer-events:none}
+
+  /* ===== 节点卡片 ===== */
+  .node{position:absolute;width:200px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35);user-select:none;
+    cursor:grab;transition:box-shadow .15s, border-color .15s, opacity .2s}
+  .node:hover{border-color:#3a4258}
+  .node.dragging{cursor:grabbing;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:10}
+  .node.dim{opacity:.12;pointer-events:none}
+  .node.match{border-color:var(--accent);box-shadow:0 0 0 2px rgba(108,160,255,.4),0 6px 20px rgba(0,0,0,.35)}
+  /* 拉线建关系时的候选目标高亮 */
+  .node.hover-target{border-color:var(--accent)!important;
+    box-shadow:0 0 0 2px var(--accent),0 8px 26px rgba(0,0,0,.5);z-index:11}
+  /* 关系高亮（关联节点）样式化，避免依赖内联样式 */
+  .node.rel-hi{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 6px 20px rgba(0,0,0,.35)}
+  .node .bar{height:5px;border-radius:12px 12px 0 0}
+  .node .head{padding:9px 12px 6px;font-weight:600;font-size:14px;
+    display:flex;align-items:center;gap:7px}
+  .node .head .type-ico{width:9px;height:9px;border-radius:50%;flex:none}
+  .node .body{padding:0 12px 10px;font-size:12px;color:var(--muted);line-height:1.5;
+    max-height:62px;overflow:hidden}
+  .node .tags{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px 11px}
+  .node .tag{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--panel2);
+    color:var(--muted)}
+  .node .date{position:absolute;top:8px;right:10px;font-size:10px;color:var(--muted)}
+  .node .port{position:absolute;right:-7px;bottom:-7px;width:16px;height:16px;border-radius:50%;
+    background:var(--accent);border:2px solid var(--bg);cursor:crosshair;opacity:0;transition:.15s}
+  .node:hover .port{opacity:1}
+  .empty-tip{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    text-align:center;color:var(--muted);font-size:14px;pointer-events:none;line-height:2}
+  .empty-tip .big{font-size:30px;margin-bottom:8px;opacity:.5}
+
+  /* ===== 编辑面板 ===== */
+  .editor{position:fixed;top:56px;right:0;bottom:0;width:340px;background:var(--bg2);
+    border-left:1px solid var(--line);z-index:60;transform:translateX(100%);
+    transition:transform .22s ease;display:flex;flex-direction:column;padding:18px;overflow-y:auto}
+  .editor.open{transform:translateX(0)}
+  .editor h3{font-size:14px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  .field input,.field textarea,.field select{width:100%;background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;color:var(--text);padding:9px 11px;
+    font-size:13px;outline:none}
+  .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
+  .field textarea{resize:vertical;min-height:110px;line-height:1.6}
+  .type-pick{display:flex;flex-wrap:wrap;gap:7px}
+  .type-pick button{flex:1 0 40%;padding:8px;border-radius:8px;font-size:12px;
+    border:1px solid var(--line);background:var(--panel);color:var(--muted);transition:.15s}
+  .type-pick button.sel{color:#0b0e16;font-weight:600}
+  .editor .foot{margin-top:auto;display:flex;gap:10px}
+  .editor .foot .btn{flex:1}
+  .btn.danger{color:#ff7a7a;border-color:#5a2a2a}
+  .btn.danger:hover{background:#3a1f1f}
+
+  /* ===== 时间线 ===== */
+  .timeline{position:absolute;inset:0;overflow-y:auto;padding:40px 50px 80px;display:none}
+  .timeline.show{display:block}
+  .tl-intro{color:var(--muted);font-size:13px;margin-bottom:30px;max-width:640px;line-height:1.7}
+  .tl-item{position:relative;padding:0 0 30px 34px;border-left:2px solid var(--line)}
+  .tl-item:last-child{border-left-color:transparent}
+  .tl-item .dot{position:absolute;left:-8px;top:2px;width:14px;height:14px;border-radius:50%;
+    border:3px solid var(--bg);box-shadow:0 0 0 1px currentColor}
+  .tl-item .tl-date{font-size:12px;color:var(--accent);font-weight:600;margin-bottom:4px}
+  .tl-item .tl-title{font-size:16px;font-weight:600;margin-bottom:5px;cursor:pointer}
+  .tl-item .tl-title:hover{color:var(--accent)}
+  .tl-item .tl-meta{font-size:11px;color:var(--muted);margin-bottom:6px}
+  .tl-item .tl-desc{font-size:13px;color:#c4cad8;line-height:1.7}
+  .tl-empty{color:var(--muted);text-align:center;margin-top:80px;font-size:14px}
+
+  /* 连线编辑浮条 */
+  .edge-panel{position:absolute;z-index:55;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:10px;display:none;flex-direction:column;gap:8px;width:200px;
+    box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  .edge-panel input{background:var(--panel2);border:1px solid var(--line);border-radius:6px;
+    color:var(--text);padding:6px 8px;font-size:12px;outline:none}
+  .edge-panel .row{display:flex;gap:8px}
+  .edge-panel .row button{flex:1;padding:6px;border-radius:6px;font-size:12px;
+    border:1px solid var(--line);background:var(--panel2)}
+  .edge-panel .row .del{color:#ff7a7a;border-color:#5a2a2a}
+  .edge-panel .rel-row{display:flex;gap:6px;align-items:center}
+  .edge-panel .rel-row select{flex:1;min-width:0}
+  .edge-panel .rel-row button{flex:none;width:34px;height:30px;padding:0;font-size:18px;line-height:1;
+    border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+  /* 连线中点悬浮删除按钮 */
+  .edge-del{position:absolute;z-index:54;width:22px;height:22px;border-radius:50%;
+    background:#ff5b5b;color:#fff;border:2px solid var(--panel);display:none;
+    align-items:center;justify-content:center;font-size:15px;line-height:1;cursor:pointer;
+    box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:var(--panel2);border:1px solid var(--line);padding:10px 18px;border-radius:10px;
+    font-size:13px;opacity:0;transition:.25s;z-index:99;pointer-events:none}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ===== 移动端适配 ===== */
+  #menu-btn{display:none;width:34px;height:34px;border-radius:8px;background:var(--panel);
+    border:1px solid var(--line);font-size:18px;align-items:center;justify-content:center;color:var(--text)}
+  .mobile-only{display:none}
+  .canvas,.stage{touch-action:none}
+  /* 时间线视图下恢复自身触摸滚动（覆盖 stage 的 touch-action:none） */
+  .timeline{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+  @media (max-width:860px){
+    .toolbar{flex-wrap:wrap;height:auto;padding:8px 10px;gap:8px}
+    #menu-btn{display:flex;order:0}
+    .brand{order:1;flex:1 1 auto}
+    .search{order:2;flex:1 0 100%}
+    .tagfilter{display:none}
+    .viewswitch{order:3}
+    #btn-add{order:4}
+    .desktop-only{display:none}
+    .mobile-only{display:block}
+    .mobile-only.btn{width:100%;margin-bottom:8px;text-align:center}
+    .stage{left:0}
+    .sidebar{transform:translateX(-100%);transition:transform .22s ease;z-index:45;
+      width:240px;box-shadow:6px 0 24px rgba(0,0,0,.5)}
+    .sidebar.open{transform:none}
+    .editor{width:100%}
+    .node .port{opacity:1}
+  }
+  /* 折叠分组 */
+  .node.hidden{display:none}
+  .node .toggle{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--muted);font-size:11px;line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;flex:none;margin-right:3px}
+  .node .toggle:hover{color:var(--text);border-color:var(--accent)}
+  .node .parent-tag{font-size:10px;color:var(--muted);margin-left:4px;font-weight:400}
+  .node .badge{font-size:10px;background:var(--panel2);color:var(--accent);
+    padding:1px 7px;border-radius:10px;margin-left:6px}
+  .node.collapsed{border-style:dashed;opacity:.92}
+  #e-parent{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    color:var(--text);padding:9px 11px;font-size:13px;outline:none}
+
+  /* ===== 详细文档标记 / 关系高亮 ===== */
+  .node .doc-badge{position:absolute;top:-10px;right:-10px;width:22px;height:22px;border-radius:50%;
+    background:var(--panel2);border:2px solid var(--bg);color:#9aa3b8;font-size:11px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:6;
+    box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .node .doc-badge:hover{color:var(--accent);border-color:var(--accent)}
+  .node.selected{border-color:var(--accent)!important;
+    box-shadow:0 0 0 2px var(--accent),0 8px 26px rgba(0,0,0,.5)!important;z-index:12}
+  .node.rel-dim{opacity:.26;filter:saturate(.55)}
+  svg.edges line.edge.hl{opacity:1!important}
+
+  /* ===== 详细文档小界面 ===== */
+  .doc-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:340px;max-height:62vh;background:var(--bg2);border:1px solid var(--line);
+    border-radius:14px;z-index:75;display:none;flex-direction:column;overflow:hidden;
+    box-shadow:0 22px 64px rgba(0,0,0,.6)}
+  .doc-panel.open{display:flex}
+  .doc-panel.large{width:min(820px,92vw);max-height:88vh}
+  .doc-panel .dp-head{display:flex;align-items:center;gap:8px;padding:12px 14px;
+    border-bottom:1px solid var(--line);background:var(--panel)}
+  .doc-panel .dp-title{font-weight:600;font-size:14px;flex:1;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .doc-panel .dp-head button{height:28px;padding:0 10px;border-radius:7px;font-size:12px;
+    border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+  .doc-panel .dp-head button.primary{background:var(--accent);border-color:var(--accent);
+    color:#0b0e16;font-weight:600}
+  .doc-panel .dp-body{padding:16px;overflow:auto;font-size:14px;line-height:1.7;color:#d6dbe8}
+  .doc-panel .dp-body textarea{width:100%;height:100%;min-height:240px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;color:var(--text);padding:12px;font-size:14px;
+    line-height:1.7;outline:none;resize:vertical}
+  .doc-panel .dp-md h3{font-size:17px;margin:4px 0 8px;color:var(--accent)}
+  .doc-panel .dp-md h4{font-size:15px;margin:8px 0 6px;color:var(--text)}
+  .doc-panel .dp-md p{margin:0 0 10px}
+  .doc-panel .dp-md ul{margin:0 0 10px;padding-left:20px}
+  .doc-panel .dp-md li{margin:3px 0}
+  .doc-panel .dp-md b{color:#fff}
+  .doc-panel .dp-empty{color:var(--muted);font-size:13px}
+
+  /* 连线浮条：关系类型选择 */
+  .edge-panel .rel-hint{font-size:11px;color:var(--muted);margin-bottom:5px}
+  .edge-panel select{width:100%;background:var(--panel2);border:1px solid var(--line);
+    border-radius:6px;color:var(--text);padding:6px 8px;font-size:12px;outline:none;margin-bottom:8px}
+</style>
+</head>
+<body>
+
+<!-- 顶部工具栏 -->
+<div class="toolbar">
+  <button id="menu-btn" title="菜单">☰</button>
+  <div class="brand"><span class="dot"></span>世界观画布</div>
+  <span id="conn" class="conn">连接中…</span>
+  <input class="search" id="search" placeholder="搜索标题 / 内容 / 标签…">
+  <div class="tagfilter" id="tagfilter"></div>
+  <button class="btn primary" id="btn-add">+ 新建节点</button>
+  <div class="viewswitch">
+    <button data-view="canvas" class="active" id="v-canvas">画布</button>
+    <button data-view="timeline" id="v-timeline">时间线</button>
+  </div>
+  <button class="btn" id="btn-pan" title="拖动画布：开启后可从任意位置（含节点上）拖动平移，双击仍可编辑">✋ 拖动画布</button>
+  <button class="btn desktop-only" id="btn-import">导入</button>
+  <button class="btn desktop-only" id="btn-export">导出</button>
+  <button class="btn danger desktop-only" id="btn-reset">清空</button>
+  <input type="file" id="file-input" accept="application/json" hidden>
+</div>
+
+<!-- 侧边栏 -->
+<aside class="sidebar" id="sidebar">
+  <div>
+    <div class="side-title">类型</div>
+    <div id="legend"></div>
+  </div>
+  <div>
+    <div class="side-title">视图</div>
+    <div class="zoomctl">
+      <button id="zoom-out">−</button>
+      <span class="zval" id="zoom-val">100%</span>
+      <button id="zoom-in">+</button>
+      <button id="zoom-fit" title="重置视图" style="font-size:13px;width:auto;padding:0 10px">复位</button>
+    </div>
+  </div>
+  <div>
+    <button class="btn" id="btn-layout" style="width:100%;margin-bottom:8px">自动排版</button>
+    <button class="btn" id="btn-sample" style="width:100%;margin-bottom:10px">载入示例</button>
+    <div class="hint">
+      <b>双击空白</b>新建节点<br>
+      <b>拖拽卡片</b>移动位置<br>
+      <b>右下圆点</b>拖到另一卡片建立关系<br>
+      <b>双击卡片</b>编辑详情
+    </div>
+  </div>
+  <div style="margin-top:14px">
+    <button class="btn" id="btn-share" style="width:100%">🔗 复制邀请链接</button>
+  </div>
+  <div class="mobile-only">
+    <div class="side-title">数据</div>
+    <button class="btn" id="sb-import" style="width:100%;margin-bottom:8px">导入备份</button>
+    <button class="btn" id="sb-export" style="width:100%;margin-bottom:8px">导出备份</button>
+    <button class="btn danger" id="sb-reset" style="width:100%">清空画布</button>
+  </div>
+</aside>
+
+<!-- 主舞台 -->
+<div class="stage" id="stage">
+  <div class="canvas" id="canvas">
+    <svg class="edges" id="edges"></svg>
+    <svg class="temp"><line id="temp" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4" style="display:none"></line></svg>
+    <div class="empty-tip" id="empty-tip">
+      <div class="big">✶</div>
+      画布还是空的<br>点击「+ 新建节点」或双击此处开始构建你的世界
+    </div>
+  </div>
+  <div class="empty-hint" id="empty-hint">未找到匹配项</div>
+  <!-- 右键词条：关系筛选菜单 -->
+  <div class="ctx-menu" id="ctx-menu">
+    <div class="ctx-title" id="ctx-title">关系高亮</div>
+    <div class="ctx-sub">筛选要高亮的关系类型</div>
+    <div class="ctx-rels" id="ctx-rels"></div>
+    <div class="ctx-btns">
+      <button class="ctx-all" id="ctx-all">选择全部</button>
+      <button class="ctx-all" id="ctx-none">取消全部</button>
+    </div>
+  </div>
+  <div class="timeline" id="timeline">
+    <div class="tl-intro">这里是按时间排列的世界大事记。给节点设置<b>日期</b>（在编辑面板里），它就会出现在时间线上。点击标题可跳转回画布对应位置。</div>
+    <div id="tl-list"></div>
+  </div>
+</div>
+
+<!-- 编辑面板 -->
+<div class="editor" id="editor">
+  <h3>✎ 编辑节点</h3>
+  <div class="field">
+    <label>标题</label>
+    <input id="e-title" placeholder="例如：林夜 / 霜落城 / 星陨之夜">
+  </div>
+  <div class="field">
+    <label>类型</label>
+    <div style="display:flex;gap:8px">
+      <select id="e-types" style="flex:1"></select>
+      <button class="btn" id="e-addtype" title="新增自定义类型" style="flex:none;padding:0 14px;font-size:18px;line-height:1">＋</button>
+    </div>
+  </div>
+  <div class="field">
+    <label>从属于（父级分组，可留空）</label>
+    <select id="e-parent"></select>
+  </div>
+  <div class="field">
+    <label>内容 / 设定描述</label>
+    <textarea id="e-content" placeholder="写下这个条目的设定、背景、特征……"></textarea>
+  </div>
+  <button class="btn" id="e-doc" style="width:100%;margin-bottom:6px">📄 详细文档</button>
+  <div class="field">
+    <label>标签（逗号分隔）</label>
+    <input id="e-tags" placeholder="例如：主角, 魔法, 上古">
+  </div>
+  <div class="field">
+    <label>日期（用于时间线，可留空）</label>
+    <input id="e-date" placeholder="例如：纪元1023.11 或 2024-05">
+  </div>
+  <div class="foot">
+    <button class="btn danger" id="e-delete">删除</button>
+    <button class="btn" id="e-close">收起</button>
+  </div>
+</div>
+
+<!-- 连线编辑浮条 -->
+<div class="edge-panel" id="edge-panel">
+  <div class="rel-hint">关系类型（决定高亮颜色）</div>
+  <div class="rel-row">
+    <select id="ep-rel">
+      <option value="">（无类型）</option>
+    </select>
+    <button id="ep-addrel" title="新增自定义关系类型">＋</button>
+  </div>
+  <input id="ep-label" placeholder="关系说明（可选，如：师徒 / 宿敌）">
+  <div class="row">
+    <button id="ep-save">保存</button>
+    <button class="del" id="ep-del">删除</button>
+  </div>
+</div>
+
+<!-- 连线中点悬浮删除按钮 -->
+<div class="edge-del" id="edge-del" title="删除此关系">×</div>
+
+<!-- 详细文档小界面 -->
+<div class="doc-panel" id="doc-panel">
+  <div class="dp-head">
+    <span class="dp-title" id="dp-title"></span>
+    <button id="dp-edit">✎ 编辑</button>
+    <button id="dp-save" class="primary">保存</button>
+    <button id="dp-expand">⤢ 放大</button>
+    <button id="dp-close">✕</button>
+  </div>
+  <div class="dp-body" id="dp-body"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ 基础配置 ============ */
+var TYPE_FALLBACK = "#6ca0ff";
+var TYPES = {};                 // 由 state.meta.types 派生： 名称 -> 颜色
+var TYPE_KEYS = [];            // 类型名数组（顺序）
+var TYPE_PALETTE = ["#ff6b9d","#4ecdc4","#ffd166","#a78bfa","#6ca0ff",
+  "#ff9f43","#54e346","#ff6b6b","#48dbfb","#f368e0","#feca57","#1dd1a1"];
+var DEFAULT_TYPES = [
+  {name:"角色",color:"#ff6b9d"},
+  {name:"地点",color:"#4ecdc4"},
+  {name:"势力",color:"#ffd166"},
+  {name:"事件",color:"#a78bfa"},
+  {name:"设定",color:"#6ca0ff"}
+];
+function refreshTypes(){
+  TYPES={}; TYPE_KEYS=[];
+  (state.meta.types||[]).forEach(function(t){
+    TYPES[t.name]=t.color; TYPE_KEYS.push(t.name);
+    if(activeTypes[t.name]===undefined) activeTypes[t.name]=true;
+  });
+}
+function nextTypeColor(){
+  var used=(state.meta.types||[]).map(function(t){return t.color;});
+  for(var i=0;i<TYPE_PALETTE.length;i++){ if(used.indexOf(TYPE_PALETTE[i])<0) return TYPE_PALETTE[i]; }
+  return TYPE_PALETTE[(state.meta.types||[]).length % TYPE_PALETTE.length];
+}
+
+/* 关系类型：决定高亮颜色（系统级，可自定义） */
+var DEFAULT_RELS = [
+  {name:"从属",color:"#ffd166"},
+  {name:"同伴",color:"#4ecdc4"},
+  {name:"敌人",color:"#ff6b6b"},
+  {name:"亲属",color:"#a78bfa"},
+  {name:"恋人",color:"#ff6b9d"}
+];
+var REL_TYPES = {};   /* 由 refreshRels() 填充 */
+var REL_PALETTE = ["#ffd166","#4ecdc4","#ff6b6b","#a78bfa","#ff6b9d","#6ca0ff","#f78fb3","#7bed9f","#70a1ff","#ffa502","#ff6348","#a4b0be"];
+function refreshRels(){
+  REL_TYPES={};
+  (state.meta.rels||[]).forEach(function(r){ REL_TYPES[r.name]=r.color; });
+}
+function nextRelColor(){
+  var used=(state.meta.rels||[]).map(function(r){return r.color;});
+  for(var i=0;i<REL_PALETTE.length;i++){ if(used.indexOf(REL_PALETTE[i])<0) return REL_PALETTE[i]; }
+  return REL_PALETTE[(state.meta.rels||[]).length % REL_PALETTE.length];
+}
+var ACCENT = "#6ca0ff";
+var EDGE_BASE = "#46506b";   /* 未高亮时连线的默认灰色 */
+
+var LS_KEY = "world-canvas-data";
+var INIT_KEY = "world-canvas-init";
+
+/* ============ 状态 ============ */
+var state = { meta:{ title:"我的世界观", updatedAt:0, types: DEFAULT_TYPES.slice(), rels: DEFAULT_RELS.slice() }, nodes:[], edges:[] };
+var view = { panX:0, panY:0, scale:1 };
+var pinching = false;
+
+/* ============ 实时协作 ============ */
+var socket=null, roomId=null, connEl=null;
+var draggingId=null, needsRender=false;
+function getRoom(){
+  try{
+    var p=new URLSearchParams(location.search);
+    var r=p.get('room');
+    if(!r){ r=Math.random().toString(36).slice(2,8); var u=new URL(location.href); u.search='?room='+r; history.replaceState(null,'',u); }
+    return r;
+  }catch(e){ return 'room'; }
+}
+function setStatus(txt,ok){
+  if(connEl){ connEl.textContent=txt; connEl.style.color= ok? '#4ecdc4':'#ffd166'; }
+}
+var wsTries=0;
+function connect(){
+  connEl=document.getElementById('conn');
+  if(location.protocol==='file:'){ setStatus('本地模式',false); return; }
+  if(wsTries>6){ setStatus('○ 离线',false); return; } // 超过重试上限 → 固定离线，停止重连风暴
+  roomId=getRoom();
+  var proto=location.protocol==='https:'?'wss://':'ws://';
+  try{ socket=new WebSocket(proto+location.host+'/ws'); }catch(e){ setStatus('离线',false); return; }
+  socket.onopen=function(){ wsTries=0; setStatus('● 已连接',true); socket.send(JSON.stringify({t:'join',room:roomId})); };
+  socket.onmessage=function(ev){
+    var m; try{ m=JSON.parse(ev.data); }catch(e){ return; }
+    if(m.t==='state'){ onJoinState(m.state); }
+    else if(m.t==='op'){ onRemoteOp(m.op); }
+    else if(m.t==='full'){ state=m.state; if(!state.nodes)state.nodes=[]; if(!state.edges)state.edges=[]; if(!state.meta)state.meta={}; if(!state.meta.types||!state.meta.types.length) state.meta.types=DEFAULT_TYPES.slice(); if(!state.meta.rels||!state.meta.rels.length) state.meta.rels=DEFAULT_RELS.slice(); refreshTypes(); refreshRels(); renderAll(); }
+  };
+  socket.onclose=function(){ setStatus('○ 离线',false); setTimeout(connect, Math.min(8000, 1500*(wsTries+1))); wsTries++; };
+  socket.onerror=function(){ setStatus('○ 离线',false); };
+}
+function onJoinState(s){
+  state=s; if(!state.nodes)state.nodes=[]; if(!state.edges)state.edges=[]; if(!state.meta)state.meta={}; if(!state.meta.types||!state.meta.types.length) state.meta.types=DEFAULT_TYPES.slice(); if(!state.meta.rels||!state.meta.rels.length) state.meta.rels=DEFAULT_RELS.slice(); refreshTypes(); refreshRels(); renderAll();
+}
+function broadcast(op){ if(!socket||socket.readyState!==1) return; socket.send(JSON.stringify({t:'op',op:op})); }
+function broadcastFull(){ if(!socket||socket.readyState!==1) return; socket.send(JSON.stringify({t:'full',state:state})); }
+var _mt=0;
+function broadcastMove(op){ var now=Date.now(); if(now-_mt<40 && draggingId) return; _mt=now; broadcast(op); }
+function onRemoteOp(op){ applyOpToState(op); renderOp(op); }
+function applyOpToState(op){
+  switch(op.kind){
+    case 'addNode': state.nodes.push(op.node); break;
+    case 'updateNode':{ var n=findNode(op.id); if(n) Object.assign(n,op.patch); break; }
+    case 'moveNode':{ var n=findNode(op.id); if(n){ n.x=op.x; n.y=op.y; } break; }
+    case 'deleteNode':
+      state.nodes=state.nodes.filter(function(x){return x.id!==op.id;});
+      state.edges=state.edges.filter(function(e){return e.from!==op.id&&e.to!==op.id;});
+      state.nodes.forEach(function(m){ if(m.parent===op.id) m.parent=null; });
+      break;
+    case 'addEdge': state.edges.push(op.edge); break;
+    case 'updateEdge':{ var e=state.edges.find(function(x){return x.id===op.id;}); if(e){ e.label=op.label; if(op.rel!==undefined) e.rel=op.rel; } break; }
+    case 'deleteEdge': state.edges=state.edges.filter(function(e){return e.id!==op.id;}); break;
+    case 'clear': state.nodes=[]; state.edges=[]; break;
+    case 'updateMeta':{ if(op.patch) Object.assign(state.meta, op.patch); refreshTypes(); refreshRels(); break; }
+  }
+}
+function renderOp(op){
+  switch(op.kind){
+    case 'addNode': renderNodes(); renderEdges(); renderLegend(); renderTagFilter(); applyVisibility(); break;
+    case 'updateNode':
+      if(draggingId && draggingId!==op.id){ needsRender=true; }
+      else { renderNodes(); renderEdges(); renderLegend(); renderTagFilter(); applyVisibility(); }
+      if(docId===op.id && docMode==="read") renderDocPanel(); // 远端改了文档，阅读态同步刷新
+      break;
+    case 'moveNode':{
+      var el=canvas.querySelector('.node[data-id="'+op.id+'"]');
+      var n=findNode(op.id);
+      if(el&&n){ el.style.left=op.x+'px'; el.style.top=op.y+'px'; updateEdgesOf(op.id); }
+      break;
+    }
+    case 'deleteNode':
+      if(editingId===op.id) closeEditor();
+      renderNodes(); renderEdges(); renderLegend(); renderTagFilter(); applyVisibility(); break;
+    case 'addEdge': case 'updateEdge': case 'deleteEdge': renderEdges(); break;
+    case 'clear': renderAll(); break;
+    case 'updateMeta': refreshTypes(); refreshRels(); renderLegend(); renderTagFilter(); renderNodes(); renderEdges(); break;
+  }
+}
+function setPos(node,x,y){
+  node.x=x; node.y=y;
+  var el=canvas.querySelector('.node[data-id="'+node.id+'"]');
+  if(el){ el.style.left=x+'px'; el.style.top=y+'px'; updateEdgesOf(node.id); }
+  broadcastMove({kind:'moveNode',id:node.id,x:x,y:y});
+}
+function layoutSetPos(node,x,y){
+  node.x=x; node.y=y;
+  var el=canvas.querySelector('.node[data-id="'+node.id+'"]');
+  if(el){ el.style.left=x+'px'; el.style.top=y+'px'; updateEdgesOf(node.id); }
+  broadcast({kind:'moveNode',id:node.id,x:x,y:y});
+}
+var activeTypes = {}; TYPE_KEYS.forEach(function(t){activeTypes[t]=true;});
+var activeTags = {};
+var searchQ = "";
+var editingId = null;
+var edgePanelId = null;
+var edgeDelId = null;
+var selectedId = null;          // 当前选中的词条（用于关系高亮）
+var filterRels = null;          // 选中词条下要高亮的关系类型集合（null=全部；[]=只高亮自身）
+var panMode = false;             // 拖动画布开关：开启后可在任意位置（含节点上）拖动平移
+var docId = null, docMode = "read", docLarge = false;
+
+/* ============ DOM ============ */
+var $ = function(id){ return document.getElementById(id); };
+var canvas = $("canvas"), stage = $("stage"), edgesSvg = $("edges");
+var tempLine = $("temp"), editor = $("editor"), edgePanel = $("edge-panel");
+
+/* ============ 工具函数 ============ */
+function uid(){ return "n" + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function toast(msg){
+  var t=$("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove("show");},1800);
+}
+function esc(s){ return (s||"").replace(/[&<>"]/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+
+/* 屏幕坐标(相对 stage) -> 世界坐标 */
+function toWorld(sx, sy){
+  return { x:(sx - view.panX)/view.scale, y:(sy - view.panY)/view.scale };
+}
+function stagePoint(e){
+  var r = stage.getBoundingClientRect();
+  return { x:e.clientX - r.left, y:e.clientY - r.top };
+}
+
+/* ============ 持久化 ============ */
+function save(){
+  state.meta.updatedAt = Date.now();
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
+}
+// 高频写入（滚轮缩放 / 实时输入）防抖，避免频繁序列化
+var _saveTimer=null;
+function debouncedSave(){
+  if(_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer=setTimeout(save, 300);
+}
+function load(){
+  var raw = localStorage.getItem(LS_KEY);
+  if(raw){ try{ state = JSON.parse(raw); if(!state.nodes)state.nodes=[]; if(!state.edges)state.edges=[]; }catch(e){} }
+  if(!state.meta) state.meta={};
+  if(!state.meta.types || !state.meta.types.length) state.meta.types = DEFAULT_TYPES.slice();
+  if(!state.meta.rels || !state.meta.rels.length) state.meta.rels = DEFAULT_RELS.slice();
+  refreshTypes(); refreshRels();
+  if(!localStorage.getItem(INIT_KEY) && state.nodes.length===0){
+    seedSample();
+    localStorage.setItem(INIT_KEY,"1");
+    save();
+  }
+}
+function seedSample(){
+  closeEditor(); closeEdgePanel();
+  var n0={id:uid(),type:"势力",title:"北境王国",content:"统辖霜雪边境的人类王国，王权式微。",tags:["国家","王权"],date:"",doc:"北境王国横跨霜雪边境，由七大领主共同拥戴的国王统治。\n\n## 七大领主\n- 雪冠家族\n- 冰河家族\n- 长夜家族\n\n近年来王权式微，缄默教团在暗中扩张势力，边境骚乱不断。",x:400,y:300,parent:null,collapsed:false};
+  var n1={id:uid(),type:"角色",title:"林夜",content:"沉默的旅人，背负着一把无锋之剑。",tags:["主角","魔法"],date:"",doc:"林夜，霜落城出身的流浪剑客。\n\n# 身世\n幼年丧亲，被一位隐士收养并习剑。剑虽无锋，却能以霜气斩断虚妄。",x:240,y:160,parent:n0.id,collapsed:false};
+  var n2={id:uid(),type:"地点",title:"霜落城",content:"终年飘雪的边境之城，城墙由冰晶砌成。",tags:["边境","古城"],date:"",x:560,y:340,parent:null,collapsed:false};
+  var n3={id:uid(),type:"势力",title:"缄默教团",content:"崇拜星辰陨落之刻的隐秘教派。",tags:["反派","教派"],date:"",doc:"缄默教团崇拜星辰陨落之刻。\n\n他们相信星陨之夜预言着旧神的归来，暗中操纵北境政局。",x:240,y:470,parent:n0.id,collapsed:false};
+  var n4={id:uid(),type:"事件",title:"星陨之夜",content:"一颗赤色星辰坠入霜落城郊，一切由此改变。",tags:["转折"],date:"纪元1023.11",x:600,y:120,parent:null,collapsed:false};
+  state.nodes=[n0,n1,n2,n3,n4];
+  state.edges=[
+    {id:uid(),from:n1.id,to:n3.id,label:"隶属",rel:"从属"},
+    {id:uid(),from:n4.id,to:n2.id,label:"发生地",rel:""},
+    {id:uid(),from:n1.id,to:n4.id,label:"见证",rel:""}
+  ];
+}
+
+/* ============ 渲染：画布变换 ============ */
+function applyTransform(){
+  canvas.style.transform = "translate("+view.panX+"px,"+view.panY+"px) scale("+view.scale+")";
+  $("zoom-val").textContent = Math.round(view.scale*100)+"%";
+}
+
+/* ============ 渲染：节点 ============ */
+function buildNodeEl(n){
+  var el = document.createElement("div");
+  el.className = "node type-"+n.type + (n.collapsed && childrenOf(n.id).length ? " collapsed":"");
+  el.dataset.id = n.id;
+  el.style.left = n.x+"px";
+  el.style.top = n.y+"px";
+  var kids = childrenOf(n.id).length;
+  var tagsHtml = (n.tags||[]).map(function(t){return '<span class="tag">'+esc(t)+'</span>';}).join("");
+  var parentName = n.parent ? ((findNode(n.parent)||{}).title||"") : "";
+  var docBadge = (n.doc && n.doc.trim()) ? '<button class="doc-badge" data-doc title="查看详细文档">📄</button>' : '';
+  var head =
+    (kids?'<button class="toggle" data-toggle title="收起 / 展开">'+(n.collapsed?'▶':'▼')+'</button>':'')+
+    '<span class="type-ico" style="background:'+(TYPES[n.type]||TYPE_FALLBACK)+'"></span>'+
+    esc(n.title||"未命名")+
+    (parentName?'<span class="parent-tag">∈ '+esc(parentName)+'</span>':'')+
+    (n.collapsed&&kids?'<span class="badge">'+kids+'</span>':'');
+  el.innerHTML =
+    '<div class="bar" style="background:'+(TYPES[n.type]||TYPE_FALLBACK)+'"></div>'+
+    (n.date?'<div class="date">'+esc(n.date)+'</div>':'')+
+    '<div class="head">'+head+'</div>'+
+    '<div class="body">'+(esc(n.content)||'<i style="opacity:.5">（无描述）</i>')+'</div>'+
+    (tagsHtml?'<div class="tags">'+tagsHtml+'</div>':'')+
+    docBadge+
+    '<div class="port" data-port="1"></div>';
+  return el;
+}
+function renderNodes(){
+  Array.prototype.slice.call(canvas.querySelectorAll(".node")).forEach(function(n){ n.remove(); });
+  state.nodes.forEach(function(n){
+    var el = buildNodeEl(n);
+    canvas.appendChild(el);
+    attachNode(el, n);
+  });
+  applyVisibility();
+  updateFilter();
+  applyHighlight();
+  rebuildNodeMap();
+  $("empty-tip").style.display = state.nodes.length? "none":"block";
+}
+/* 仅更新单个节点的 DOM（编辑实时输入时避免全量重建，见性能项 #8） */
+function updateNodeEl(n){
+  var old = canvas.querySelector('.node[data-id="'+n.id+'"]');
+  if(!old){ renderNodes(); return; }
+  var el = buildNodeEl(n);
+  old.parentNode.replaceChild(el, old);
+  attachNode(el, n);
+  applyVisibility(); updateFilter(); applyHighlight();
+}
+
+/* 分组：子节点 / 环检测 / 设置父级 / 可见性 */
+function childrenOf(id){ return state.nodes.filter(function(n){return n.parent===id;}); }
+function isDescendant(id, ancestorId){
+  var cur=findNode(id), guard=0;
+  while(cur && cur.parent && guard++<999){ if(cur.parent===ancestorId) return true; cur=findNode(cur.parent); }
+  return false;
+}
+function setParent(child, parentId){
+  if(parentId){
+    if(parentId===child.id) return;
+    if(isDescendant(parentId, child.id)) return; // 防止成环
+  }
+  child.parent = parentId || null;
+  save(); renderAll();
+  broadcast({kind:'updateNode',id:child.id,patch:{parent:child.parent}});
+}
+function applyVisibility(){
+  state.nodes.forEach(function(n){
+    var el=canvas.querySelector('.node[data-id="'+n.id+'"]');
+    if(!el) return;
+    var hidden=false, p=n.parent, guard=0;
+    while(p && guard++<999){ var pn=findNode(p); if(!pn) break; if(pn.collapsed){hidden=true;break;} p=pn.parent; }
+    el.classList.toggle("hidden", hidden);
+  });
+}
+
+/* ============ 渲染：连线 ============ */
+function nodeCenter(n){
+  var el = canvas.querySelector('.node[data-id="'+n.id+'"]');
+  if(!el) return {x:n.x+100, y:n.y+40};
+  return { x:n.x + el.offsetWidth/2, y:n.y + el.offsetHeight/2 };
+}
+function renderEdges(){
+  while(edgesSvg.firstChild) edgesSvg.removeChild(edgesSvg.firstChild);
+  state.edges.forEach(function(e){
+    var a = findNode(e.from), b = findNode(e.to);
+    if(!a||!b) return;
+    var ea=canvas.querySelector('.node[data-id="'+a.id+'"]');
+    var eb=canvas.querySelector('.node[data-id="'+b.id+'"]');
+    if((ea&&ea.classList.contains("hidden"))||(eb&&eb.classList.contains("hidden"))) return;
+    // 过滤（搜索/类型/标签）后，任一端被 dim 的连线也要隐藏
+    if(hasActiveFilter() && (!matchNode(a) || !matchNode(b))) return;
+    var p1=nodeCenter(a), p2=nodeCenter(b);
+    // 透明加宽命中线：细线也能轻松点中（点击编辑 / 悬浮删除）
+    var hit=document.createElementNS("http://www.w3.org/2000/svg","line");
+    hit.setAttribute("x1",p1.x); hit.setAttribute("y1",p1.y);
+    hit.setAttribute("x2",p2.x); hit.setAttribute("y2",p2.y);
+    hit.setAttribute("class","edge-hit");
+    hit.dataset.id=e.id;
+    hit.addEventListener("click", function(ev){ ev.stopPropagation(); openEdgePanel(e.id,p1,p2); });
+    hit.addEventListener("mouseenter", function(){ if(!edgePanelId||edgePanelId!==e.id) showEdgeDel(e.id,p1,p2); });
+    hit.addEventListener("mouseleave", function(){ hideEdgeDel(); });
+    edgesSvg.appendChild(hit);
+    // 可见线（不接收点击，点击穿透到命中线）
+    var line = document.createElementNS("http://www.w3.org/2000/svg","line");
+    line.setAttribute("x1",p1.x); line.setAttribute("y1",p1.y);
+    line.setAttribute("x2",p2.x); line.setAttribute("y2",p2.y);
+    styleEdgeLine(line, e);
+    line.setAttribute("class","edge");
+    line.dataset.id = e.id;
+    if(e.label){
+      var t=document.createElementNS("http://www.w3.org/2000/svg","title");
+      t.textContent=e.label; line.appendChild(t);
+    }
+    edgesSvg.appendChild(line);
+  });
+  applyHighlight();
+}
+/* 节点索引缓存（避免 renderEdges 等高频 findNode 退化为 O(n)） */
+var nodeMap={};
+function rebuildNodeMap(){ nodeMap={}; state.nodes.forEach(function(n){ nodeMap[n.id]=n; }); }
+function findNode(id){ return nodeMap[id] || state.nodes.filter(function(n){return n.id===id;})[0]; }
+function findEdge(id){ return state.edges.filter(function(x){return x.id===id;})[0]; }
+
+/* ============ 关系高亮 ============ */
+function relColor(rel){ return (rel && REL_TYPES[rel]) ? REL_TYPES[rel] : ACCENT; }
+function styleEdgeLine(line, e){
+  if(!line || !e) return;
+  // 有关系的连线按关系色着色；无关系的连线用沉稳灰（避免「全部变蓝」的错觉）
+  line.setAttribute("stroke", (e.rel && REL_TYPES[e.rel]) ? REL_TYPES[e.rel] : EDGE_BASE);
+  line.setAttribute("stroke-width", e.label ? "2" : "1.6");
+  line.style.opacity = "";
+  line.classList.remove("hl","edge-lit","edge-dim");
+}
+function applyHighlight(){
+  // 先复位
+  canvas.querySelectorAll(".node").forEach(function(el){
+    el.classList.remove("selected","rel-hi","rel-dim");
+    el.style.boxShadow=""; el.style.borderColor="";
+  });
+  edgesSvg.querySelectorAll("line.edge").forEach(function(l){ styleEdgeLine(l, findEdge(l.dataset.id)); });
+  if(!selectedId) return;
+  var selEl = canvas.querySelector('.node[data-id="'+selectedId+'"]');
+  if(selEl){
+    selEl.classList.add("selected");
+    selEl.style.boxShadow="0 0 0 3px "+ACCENT+", 0 0 18px rgba(108,160,255,.6),0 6px 20px rgba(0,0,0,.35)";
+    selEl.style.borderColor=ACCENT;
+  }
+  // 收集直接关联的词条与连线；若设了 filterRels，则只保留被选关系类型（rel 为空的关系默认归入灰色，不参与高亮）
+  var connected = {};       // oid -> 那条连线的关系色
+  var litEdgeIds = {};
+  state.edges.forEach(function(e){
+    var other = e.from===selectedId ? e.to : (e.to===selectedId ? e.from : null);
+    if(!other) return;
+    if(filterRels!==null){
+      if(!e.rel || filterRels.indexOf(e.rel)<0) return; // 未命中筛选的关系不点亮
+    }
+    var c = relColor(e.rel);
+    connected[other] = c;
+    litEdgeIds[e.id] = c;
+  });
+  // 关联连线：按各自关系色点亮 + 加粗 + 发光
+  Object.keys(litEdgeIds).forEach(function(eid){
+    var line = edgesSvg.querySelector('line.edge[data-id="'+eid+'"]');
+    if(!line) return;
+    line.setAttribute("stroke", litEdgeIds[eid]);
+    line.setAttribute("stroke-width", "3.4");
+    line.classList.add("edge-lit");
+  });
+  // 关联词条：按各自关系色加光圈描边
+  Object.keys(connected).forEach(function(oid){
+    var el = canvas.querySelector('.node[data-id="'+oid+'"]'); if(!el) return;
+    var c = connected[oid];
+    el.classList.add("rel-hi");
+    el.style.boxShadow = "0 0 0 2px "+c+", 0 0 16px "+c+"66, 0 6px 20px rgba(0,0,0,.35)";
+    el.style.borderColor = c;
+  });
+  // 其余词条与连线：真正变暗（反衬出「高亮的部分是亮的」）
+  canvas.querySelectorAll(".node").forEach(function(el){
+    if(el.dataset.id===selectedId || (el.dataset.id in connected)) return;
+    el.classList.add("rel-dim");
+  });
+  edgesSvg.querySelectorAll("line.edge:not(.edge-lit)").forEach(function(l){ l.classList.add("edge-dim"); });
+}
+function selectNode(id){
+  selectedId = (selectedId===id) ? null : id;
+  if(!selectedId) filterRels=null; // 取消选中时一并清除关系筛选
+  applyHighlight();
+}
+function clearSelection(){ selectedId=null; filterRels=null; applyHighlight(); }
+
+/* ============ 右键词条：关系筛选菜单 ============ */
+function openRelMenu(nodeId, x, y){
+  var n=findNode(nodeId); if(!n) return;
+  // 再次右键已选中的词条 → 取消高亮
+  if(selectedId===nodeId && !$("ctx-menu").classList.contains("open")){
+    selectNode(nodeId);
+    return;
+  }
+  selectedId = nodeId;               // 右键即选中该词条
+  // 自动识别该词条涉及的所有关系类型（直接扫实际连线，含自定义；按去重后首次出现顺序）
+  var seen={}, rels=[];
+  state.edges.forEach(function(e){
+    if(e.from!==nodeId && e.to!==nodeId) return;
+    if(!e.rel || seen[e.rel]) return;
+    seen[e.rel]=true; rels.push(e.rel);
+  });
+  // 已有筛选时保持；首次右键无筛选则默认选中全部（null 语义=全部）
+  if(filterRels===null) filterRels = rels.slice();
+  var menu=$("ctx-menu");
+  $("ctx-title").textContent = (n.title||"未命名")+" · 关系高亮";
+  var box=$("ctx-rels"); box.innerHTML="";
+  if(rels.length===0){
+    box.innerHTML='<div style="font-size:11.5px;color:var(--muted);padding:4px 6px">该词条暂无定义的关系</div>';
+  } else {
+    rels.forEach(function(rname){
+      var row=document.createElement("div");
+      row.className="ctx-rel"+(filterRels.indexOf(rname)>=0?" on":"");
+      row.dataset.rel=rname;
+      row.innerHTML='<span class="sw" style="background:'+(REL_TYPES[rname]||ACCENT)+'"></span>'+
+        esc(rname)+'<span class="ck">✓</span>';
+      row.addEventListener("click", function(ev){ ev.stopPropagation(); toggleRelFilter(this.dataset.rel); });
+      box.appendChild(row);
+    });
+  }
+  menu.classList.add("open");
+  // 定位：默认保留当前位置（未传入时）；传入则钳制在视口内（避开左侧菜单栏区域）
+  if(x===undefined){
+    x=parseInt(menu.style.left)||60; y=parseInt(menu.style.top)||60;
+  }
+  var mw=menu.offsetWidth||200, mh=menu.offsetHeight||200;
+  menu.style.left=Math.max(216, Math.min(window.innerWidth-mw-6, x))+"px"; // 左侧留出菜单栏(200px)
+  menu.style.top =Math.max(6, Math.min(window.innerHeight-mh-6, y))+"px";
+  applyHighlight();
+}
+function toggleRelFilter(rname){
+  if(filterRels===null) return;
+  var i=filterRels.indexOf(rname);
+  if(i>=0) filterRels.splice(i,1); else filterRels.push(rname);
+  // 同步菜单勾选状态
+  Array.prototype.forEach.call($("ctx-rels").querySelectorAll(".ctx-rel"), function(row){
+    row.classList.toggle("on", filterRels.indexOf(row.dataset.rel)>=0);
+  });
+  applyHighlight();
+}
+function clearRelFilter(){ filterRels=null; applyHighlight(); } // 显示全部（=取消关系过滤）
+function selectAllRelFilter(){
+  var box=$("ctx-rels"); if(!box) return;
+  filterRels=[];
+  Array.prototype.forEach.call(box.querySelectorAll(".ctx-rel"), function(row){
+    if(!filterRels) filterRels=[];
+    filterRels.push(row.dataset.rel);
+    row.classList.add("on");
+  });
+  if(filterRels.length===0) filterRels=null; // 没有关系时保持全部语义
+  applyHighlight();
+}
+function selectNoneRelFilter(){
+  filterRels=[];
+  Array.prototype.forEach.call($("ctx-rels").querySelectorAll(".ctx-rel"), function(row){
+    row.classList.remove("on");
+  });
+  applyHighlight();
+}
+function closeRelMenu(){ var m=$("ctx-menu"); if(m) m.classList.remove("open"); }
+function toggleRelFilter(rname){
+  if(filterRels===null) return;
+  var i=filterRels.indexOf(rname);
+  if(i>=0) filterRels.splice(i,1); else filterRels.push(rname);
+  // 同步菜单勾选状态
+  Array.prototype.forEach.call($("ctx-rels").querySelectorAll(".ctx-rel"), function(row){
+    row.classList.toggle("on", filterRels.indexOf(row.dataset.rel)>=0);
+  });
+  applyHighlight();
+}
+function clearRelFilter(){
+  filterRels=null;
+  openRelMenu(selectedId, 60, 60); // 重开菜单（全关系）
+}
+function closeRelMenu(){ var m=$("ctx-menu"); if(m) m.classList.remove("open"); }
+
+/* 仅更新与某节点相关的边（拖拽时调用） */
+function updateEdgesOf(nodeId){
+  state.edges.forEach(function(e){
+    if(e.from===nodeId || e.to===nodeId){
+      var a=findNode(e.from), b=findNode(e.to); if(!a||!b)return;
+      var p1=nodeCenter(a), p2=nodeCenter(b);
+      edgesSvg.querySelectorAll('line[data-id="'+e.id+'"]').forEach(function(line){
+        line.setAttribute("x1",p1.x); line.setAttribute("y1",p1.y);
+        line.setAttribute("x2",p2.x); line.setAttribute("y2",p2.y);
+      });
+    }
+  });
+}
+
+/* ============ 过滤（搜索 + 标签 + 类型） ============ */
+function matchNode(n){
+  if(!activeTypes[n.type]) return false;
+  if(searchQ){
+    var hay = (n.title+" "+(n.content||"")+" "+(n.tags||[]).join(" ")).toLowerCase();
+    if(hay.indexOf(searchQ)<0) return false;
+  }
+  var at = Object.keys(activeTags).filter(function(k){return activeTags[k];});
+  if(at.length){
+    var has = (n.tags||[]).some(function(t){return at.indexOf(t)>=0;});
+    if(!has) return false;
+  }
+  return true;
+}
+function hasActiveFilter(){
+  if(searchQ) return true;
+  if(Object.keys(activeTags).some(function(k){return activeTags[k];})) return true;
+  if(TYPE_KEYS.some(function(t){return !activeTypes[t];})) return true;
+  return false;
+}
+function updateFilter(){
+  var filtering = hasActiveFilter();
+  var matched = 0;
+  state.nodes.forEach(function(n){
+    var el = canvas.querySelector('.node[data-id="'+n.id+'"]');
+    if(!el) return;
+    el.classList.remove("dim","match");
+    if(filtering && matchNode(n)) matched++;
+    if(filtering && !matchNode(n)) el.classList.add("dim");
+    else if(filtering && searchQ) el.classList.add("match");
+  });
+  var hint=$("empty-hint");
+  if(hint) hint.classList.toggle("show", filtering && matched===0);
+  renderEdges(); // 过滤变化时同步隐藏/恢复相关连线
+}
+
+/* ============ 节点交互 ============ */
+function attachNode(el, n){
+  var port = el.querySelector('[data-port]');
+  // 拖拽移动（区分「拖拽」与「点击选中」）
+  el.addEventListener("pointerdown", function(e){
+    if(panMode) return; // 拖动画布模式：节点不响应拖拽，事件冒泡给画布去平移
+    if(pinching) return;
+    if(e.target===port) return;
+    if(e.button!==0) return;
+    if(e.target.closest('[data-toggle],[data-doc]')) return; // 按钮自己处理
+    e.stopPropagation();
+    var moved=false;
+    var sp = stagePoint(e);
+    var start = toWorld(sp.x, sp.y);
+    var ox = start.x - n.x, oy = start.y - n.y;
+    el.classList.add("dragging");
+    el.setPointerCapture(e.pointerId);
+    function move(ev){
+      if(pinching) return;
+      moved=true;
+      draggingId = n.id;
+      var p = toWorld(stagePoint(ev).x, stagePoint(ev).y);
+      setPos(n, p.x - ox, p.y - oy);
+    }
+    function up(ev){
+      el.releasePointerCapture(e.pointerId);
+      el.classList.remove("dragging");
+      el.removeEventListener("pointermove",move);
+      el.removeEventListener("pointerup",up);
+      draggingId=null;
+      save();
+      if(!moved) selectNode(n.id); // 轻点 = 选中并高亮关系
+      if(needsRender){ needsRender=false; renderNodes(); renderEdges(); renderLegend(); renderTagFilter(); applyVisibility(); }
+    }
+    el.addEventListener("pointermove",move);
+    el.addEventListener("pointerup",up);
+  });
+  // 双击编辑
+  el.addEventListener("dblclick", function(e){ e.stopPropagation(); openEditor(n.id); });
+  // 右键：唤起关系筛选菜单
+  el.addEventListener("contextmenu", function(e){
+    e.preventDefault(); e.stopPropagation();
+    openRelMenu(n.id, e.clientX, e.clientY);
+  });
+  // 折叠按钮
+  var toggle = el.querySelector('[data-toggle]');
+  if(toggle){
+    toggle.addEventListener("pointerdown", function(e){ e.stopPropagation(); });
+    toggle.addEventListener("click", function(e){
+      e.stopPropagation();
+      n.collapsed = !n.collapsed;
+      save(); renderNodes(); renderEdges();
+      broadcast({kind:'updateNode',id:n.id,patch:{collapsed:n.collapsed}});
+    });
+  }
+  // 详细文档标记
+  var docBadge = el.querySelector('[data-doc]');
+  if(docBadge){
+    docBadge.addEventListener("pointerdown", function(e){ e.stopPropagation(); });
+    docBadge.addEventListener("click", function(e){ e.stopPropagation(); openDoc(n.id, "read"); });
+  }
+  // 连线端口
+  port.addEventListener("pointerdown", function(e){
+    e.stopPropagation(); e.preventDefault();
+    startEdgeDrag(n, e);
+  });
+}
+
+function startEdgeDrag(fromNode, e){
+  var p1 = nodeCenter(fromNode);
+  tempLine.style.display="block";
+  tempLine.setAttribute("x1",p1.x); tempLine.setAttribute("y1",p1.y);
+  function move(ev){
+    var w = toWorld(stagePoint(ev).x, stagePoint(ev).y);
+    tempLine.setAttribute("x2",w.x); tempLine.setAttribute("y2",w.y);
+    // 高亮候选
+    var el = document.elementFromPoint(ev.clientX, ev.clientY);
+    var cand = el && el.closest ? el.closest('.node') : null;
+    canvas.querySelectorAll('.node.hover-target').forEach(function(x){x.classList.remove('hover-target');});
+    if(cand && cand.dataset.id!==fromNode.id){ cand.classList.add('hover-target'); }
+  }
+  function up(ev){
+    document.removeEventListener("pointermove",move);
+    document.removeEventListener("pointerup",up);
+    tempLine.style.display="none";
+    canvas.querySelectorAll('.node.hover-target').forEach(function(x){x.classList.remove('hover-target');});
+    var el = document.elementFromPoint(ev.clientX, ev.clientY);
+    var cand = el && el.closest ? el.closest('.node') : null;
+    if(cand && cand.dataset.id && cand.dataset.id!==fromNode.id){
+      var e2 = { id:uid(), from:fromNode.id, to:cand.dataset.id, label:"" };
+      state.edges.push(e2); broadcast({kind:'addEdge',edge:e2}); save(); renderEdges();
+      // 自动弹出关系命名
+      var a=findNode(e2.from), b=findNode(e2.to);
+      openEdgePanel(e2.id, nodeCenter(a), nodeCenter(b));
+      $("ep-label").focus();
+    }
+  }
+  document.addEventListener("pointermove",move);
+  document.addEventListener("pointerup",up);
+}
+
+/* ============ 编辑面板 ============ */
+function openEditor(id){
+  editingId = id;
+  var n = findNode(id); if(!n) return;
+  $("e-title").value = n.title||"";
+  $("e-content").value = n.content||"";
+  $("e-tags").value = (n.tags||[]).join(", ");
+  $("e-date").value = n.date||"";
+  renderTypePick(n.type);
+  fillParentSelect(n);
+  editor.classList.add("open");
+}
+function fillParentSelect(n){
+  var sel=$("e-parent"); sel.innerHTML="";
+  var o0=document.createElement("option"); o0.value=""; o0.textContent="（顶级，不分组）"; sel.appendChild(o0);
+  state.nodes.forEach(function(m){
+    if(m.id===n.id) return;
+    if(isDescendant(m.id, n.id)) return; // 不能选自己的后代
+    var o=document.createElement("option"); o.value=m.id; o.textContent=(m.title||"未命名");
+    if(n.parent===m.id) o.selected=true;
+    sel.appendChild(o);
+  });
+}
+function renderTypePick(sel){
+  var sel2=$("e-types"); sel2.innerHTML="";
+  (state.meta.types||[]).forEach(function(t){
+    var o=document.createElement("option");
+    o.value=t.name; o.textContent=t.name;
+    if(t.name===sel) o.selected=true;
+    sel2.appendChild(o);
+  });
+}
+function closeEditor(){ if(editor) editor.classList.remove("open"); editingId=null; }
+
+// 实时保存
+function bindEditorLive(){
+  function commit(){
+    var n=findNode(editingId); if(!n) return;
+    n.title=$("e-title").value.trim()||"未命名";
+    n.content=$("e-content").value;
+    n.tags=$("e-tags").value.split(/[,，]/).map(function(s){return s.trim();}).filter(Boolean);
+    n.date=$("e-date").value.trim();
+    save(); updateNodeEl(n); renderEdges(); renderTagFilter();
+    broadcast({kind:'updateNode',id:n.id,patch:{title:n.title,content:n.content,tags:n.tags,date:n.date}});
+  }
+  ["e-title","e-content","e-tags","e-date"].forEach(function(id){
+    $(id).addEventListener("input", commit);
+  });
+  $("e-parent").addEventListener("change", function(){
+    var n=findNode(editingId); if(!n) return;
+    setParent(n, this.value || null);
+  });
+  $("e-close").addEventListener("click", closeEditor);
+  $("e-delete").addEventListener("click", function(){ deleteNode(editingId); });
+}
+/* 删除节点（含其连线、子节点提升为顶级） */
+function deleteNode(id){
+  if(!id) return;
+  if(!confirm("确定删除这个节点？相关连线也会一并删除（其子节点将提升为顶级）。")) return;
+  broadcast({kind:'deleteNode',id:id});
+  state.nodes = state.nodes.filter(function(n){return n.id!==id;});
+  state.edges = state.edges.filter(function(e){return e.from!==id && e.to!==id;});
+  state.nodes.forEach(function(m){ if(m.parent===id) m.parent=null; });
+  save(); closeEditor(); clearSelection(); renderAll();
+}
+
+/* ============ 连线编辑浮条 ============ */
+function openEdgePanel(id, p1, p2){
+  edgePanelId = id;
+  hideEdgeDel();
+  edgePanel.style.display="flex";
+  var r = stage.getBoundingClientRect();
+  // 中点转到屏幕坐标
+  var mx = r.left + view.panX + ((p1.x+p2.x)/2)*view.scale;
+  var my = r.top + view.panY + ((p1.y+p2.y)/2)*view.scale;
+  // 视口边界钳制，避免浮条跑到屏幕外点不到
+  var W = window.innerWidth, H = window.innerHeight;
+  var pl = Math.max(8, Math.min(W - 210, mx - 100));
+  var pt = Math.max(64, Math.min(H - 170, my - 30));
+  edgePanel.style.left = pl+"px";
+  edgePanel.style.top = pt+"px";
+  renderRelPick($("ep-rel"));
+  var e = state.edges.filter(function(x){return x.id===id;})[0];
+  $("ep-label").value = e? e.label||"" : "";
+  $("ep-rel").value = (e && e.rel) ? e.rel : "";
+}
+function closeEdgePanel(){ if(edgePanel) edgePanel.style.display="none"; edgePanelId=null; hideEdgeDel(); }
+function renderRelPick(sel){
+  sel.innerHTML='<option value="">（无类型）</option>';
+  (state.meta.rels||[]).forEach(function(r){
+    var o=document.createElement("option"); o.value=r.name; o.textContent=r.name; sel.appendChild(o);
+  });
+}
+/* 连线中点悬浮删除按钮（沿法线偏移，避免挡住「点中点打开编辑」） */
+var _edgeDelTimer=null;
+function showEdgeDel(id,p1,p2){
+  clearTimeout(_edgeDelTimer);
+  edgeDelId=id;
+  var r=stage.getBoundingClientRect();
+  var mx=r.left+view.panX+((p1.x+p2.x)/2)*view.scale;
+  var my=r.top+view.panY+((p1.y+p2.y)/2)*view.scale;
+  // 垂直于连线方向偏移约 18px，让中点留给打开编辑
+  var sx=(p2.x-p1.x)*view.scale, sy=(p2.y-p1.y)*view.scale;
+  var len=Math.hypot(sx,sy)||1;
+  var ox=-sy/len, oy=sx/len, off=18;
+  var el=$("edge-del");
+  // 视口边界钳制（22px 按钮），避免溢出点不到
+  var dx=Math.max(4, Math.min(window.innerWidth-26, mx+ox*off-11));
+  var dy=Math.max(60, Math.min(window.innerHeight-26, my+oy*off-11));
+  el.style.left=dx+"px"; el.style.top=dy+"px";
+  el.style.display="flex";
+}
+function hideEdgeDel(){ _edgeDelTimer=setTimeout(function(){ var el=$("edge-del"); if(el) el.style.display="none"; },140); }
+function bindEdgePanel(){
+  $("ep-save").addEventListener("click", function(){
+    var e = state.edges.filter(function(x){return x.id===edgePanelId;})[0];
+    if(e){ e.label=$("ep-label").value.trim(); e.rel=$("ep-rel").value||""; broadcast({kind:'updateEdge',id:e.id,label:e.label,rel:e.rel}); save(); renderEdges(); }
+    closeEdgePanel();
+  });
+  $("ep-rel").addEventListener("change", function(){
+    var e = state.edges.filter(function(x){return x.id===edgePanelId;})[0];
+    if(!e) return;
+    e.rel = this.value||"";
+    if(!$("ep-label").value.trim() && e.rel) $("ep-label").value = e.rel; // 类型自动填充说明
+    broadcast({kind:'updateEdge',id:e.id,label:e.label,rel:e.rel});
+    save(); renderEdges();
+  });
+  /* 新增自定义关系类型 */
+  $("ep-addrel").addEventListener("click", function(){
+    var name=prompt("新关系类型名称：");
+    name=(name||"").trim(); if(!name) return;
+    state.meta.rels=state.meta.rels||[];
+    if(state.meta.rels.some(function(r){return r.name===name;})){ toast("已存在该关系类型：「"+name+"」"); $("ep-rel").value=name; return; }
+    state.meta.rels.push({name:name, color:nextRelColor()});
+    refreshRels();
+    broadcast({kind:'updateMeta',patch:{rels:state.meta.rels}});
+    save(); renderRelPick($("ep-rel")); $("ep-rel").value=name; renderEdges();
+    toast("已新增关系类型：「"+name+"」");
+  });
+  $("ep-del").addEventListener("click", function(){ deleteEdge(edgePanelId); });
+  /* 连线中点悬浮 × 直接删除 */
+  $("edge-del").addEventListener("mouseenter", function(){ clearTimeout(_edgeDelTimer); });
+  $("edge-del").addEventListener("click", function(ev){ ev.stopPropagation(); deleteEdge(edgeDelId); });
+  $("ep-label").addEventListener("keydown", function(e){ if(e.key==="Enter") $("ep-save").click(); });
+}
+function deleteEdge(id){
+  if(!id) return;
+  state.edges = state.edges.filter(function(x){return x.id!==id;});
+  broadcast({kind:'deleteEdge',id:id}); save(); renderEdges(); closeEdgePanel();
+}
+
+/* ============ 详细文档小界面 ============ */
+function mdToHtml(t){
+  if(!t || !t.trim()) return '<div class="dp-empty">（还没有内容，点「编辑」开始写）</div>';
+  var lines = t.split(/\n/), out=[], inList=false;
+  function inline(s){
+    return esc(s)
+      .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+      .replace(/\*(.+?)\*/g,'<i>$1</i>');
+  }
+  lines.forEach(function(line){
+    var s=line.trim();
+    if(s===""){
+      if(inList){ out.push('</ul>'); inList=false; }
+      return;
+    }
+    if(/^#\s+/.test(s)){
+      if(inList){ out.push('</ul>'); inList=false; }
+      out.push('<h3>'+inline(s.replace(/^#\s+/,''))+'</h3>');
+    } else if(/^##\s+/.test(s)){
+      if(inList){ out.push('</ul>'); inList=false; }
+      out.push('<h4>'+inline(s.replace(/^##\s+/,''))+'</h4>');
+    } else if(/^[-*]\s+/.test(s)){
+      if(!inList){ out.push('<ul>'); inList=true; }
+      out.push('<li>'+inline(s.replace(/^[-*]\s+/,''))+'</li>');
+    } else {
+      if(inList){ out.push('</ul>'); inList=false; }
+      out.push('<p>'+inline(s)+'</p>');
+    }
+  });
+  if(inList) out.push('</ul>');
+  return '<div class="dp-md">'+out.join('')+'</div>';
+}
+function openDoc(id, mode){
+  var n=findNode(id); if(!n) return;
+  docId=id; docLarge=false;
+  docMode = mode || (n.doc && n.doc.trim() ? "read" : "edit");
+  renderDocPanel();
+  $("doc-panel").classList.add("open");
+}
+function closeDoc(){
+  // 编辑态有未保存修改时，关闭前确认，避免误丢内容
+  if(docId && docMode==="edit"){
+    var n=findNode(docId); var ta=$("dp-text");
+    if(n && ta && ta.value!==(n.doc||"") && !confirm("文档有未保存修改，确定关闭并丢弃？")) return;
+  }
+  var p=$("doc-panel"); if(p) p.classList.remove("open","large");
+  docId=null; docMode="read"; docLarge=false;
+}
+function renderDocPanel(){
+  var n=findNode(docId); if(!n) return;
+  $("dp-title").textContent = (n.title||"未命名") + " · 详细文档";
+  var panel=$("doc-panel");
+  panel.classList.toggle("large", docLarge || docMode==="edit");
+  var body=$("dp-body");
+  if(docMode==="edit"){
+    body.innerHTML='<textarea id="dp-text" placeholder="支持极简 Markdown：\n# 大标题  ## 小标题\n- 列表项\n**加粗** *斜体*"></textarea>';
+    var ta=$("dp-text"); if(ta) ta.value=n.doc||"";
+  } else {
+    body.innerHTML=mdToHtml(n.doc);
+  }
+  $("dp-edit").style.display  = docMode==="read" ? "" : "none";
+  $("dp-save").style.display  = docMode==="edit" ? "" : "none";
+  $("dp-expand").textContent  = (docLarge || docMode==="edit") ? "⤡ 缩小" : "⤢ 放大";
+}
+function saveDoc(){
+  var n=findNode(docId); if(!n) return;
+  var ta=$("dp-text"); if(ta) n.doc=ta.value;
+  broadcast({kind:'updateNode',id:n.id,patch:{doc:n.doc}});
+  save(); renderNodes();
+  docMode="read"; renderDocPanel();
+  toast("文档已保存");
+}
+
+/* ============ 画布平移 / 缩放 ============ */
+function bindCanvas(){
+  canvas.addEventListener("pointerdown", function(e){
+    if(pinching) return;
+    if(!panMode && e.target!==canvas && e.target!==edgesSvg && e.target.tagName!=="svg") return;
+    closeEdgePanel();
+    clearSelection();
+    canvas.classList.add("panning");
+    var sx=e.clientX, sy=e.clientY, px=view.panX, py=view.panY;
+    function move(ev){
+      if(pinching) return;
+      view.panX = px + (ev.clientX-sx);
+      view.panY = py + (ev.clientY-sy);
+      applyTransform();
+    }
+    function up(){
+      canvas.classList.remove("panning");
+      document.removeEventListener("pointermove",move);
+      document.removeEventListener("pointerup",up);
+      save();
+    }
+    document.addEventListener("pointermove",move);
+    document.addEventListener("pointerup",up);
+  });
+  // 双击空白新建
+  canvas.addEventListener("dblclick", function(e){
+    if(e.target!==canvas && e.target!==edgesSvg && e.target.tagName!=="svg") return;
+    var sp = stagePoint(e);
+    var w = toWorld(sp.x, sp.y);
+    createNodeAt(w.x-100, w.y-40);
+  });
+  // 滚轮缩放（围绕鼠标）
+  stage.addEventListener("wheel", function(e){
+    // 时间线视图下放行自然滚动（不再拦截去缩放隐藏画布）
+    if($("timeline").classList.contains("show")) return;
+    e.preventDefault();
+    var sp = stagePoint(e);
+    var before = toWorld(sp.x, sp.y);
+    var factor = e.deltaY<0 ? 1.1 : 1/1.1;
+    view.scale = Math.max(0.2, Math.min(3, view.scale*factor));
+    // 保持鼠标下世界点不动
+    view.panX = sp.x - before.x*view.scale;
+    view.panY = sp.y - before.y*view.scale;
+    applyTransform(); debouncedSave();
+  }, {passive:false});
+}
+
+/* ============ 双指缩放（移动端） ============ */
+function bindTouch(){
+  var sx0=0, sy0=0, dist0=1, scale0=1;
+  stage.addEventListener('touchstart', function(e){
+    if(e.touches.length>=2){
+      pinching=true;
+      var a=e.touches[0], b=e.touches[1];
+      dist0=Math.max(1, Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY));
+      scale0=view.scale;
+      var r=stage.getBoundingClientRect();
+      sx0=(a.clientX+b.clientX)/2 - r.left;
+      sy0=(a.clientY+b.clientY)/2 - r.top;
+      e.preventDefault();
+    }
+  }, {passive:false});
+  stage.addEventListener('touchmove', function(e){
+    if(pinching && e.touches.length>=2){
+      var a=e.touches[0], b=e.touches[1];
+      var r=stage.getBoundingClientRect();
+      var mx=(a.clientX+b.clientX)/2 - r.left;
+      var my=(a.clientY+b.clientY)/2 - r.top;
+      var before=toWorld(mx,my);
+      var dist=Math.max(1, Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY));
+      view.scale=Math.max(0.2, Math.min(3, scale0*(dist/dist0)));
+      view.panX = mx - before.x*view.scale;
+      view.panY = my - before.y*view.scale;
+      applyTransform();
+      e.preventDefault();
+    }
+  }, {passive:false});
+  function end(e){ if(e.touches.length<2) pinching=false; }
+  stage.addEventListener('touchend', end);
+  stage.addEventListener('touchcancel', end);
+}
+
+function createNodeAt(x,y){
+  var n={id:uid(),type:"角色",title:"新节点",content:"",tags:[],date:"",doc:"",x:x,y:y,parent:null,collapsed:false};
+  state.nodes.push(n); broadcast({kind:'addNode',node:n}); save(); renderNodes(); renderEdges(); renderTagFilter(); openEditor(n.id);
+  $("e-title").select();
+}
+
+/* ============ 侧边栏 / 图例 ============ */
+function renderLegend(){
+  var box=$("legend"); box.innerHTML="";
+  TYPE_KEYS.forEach(function(t){
+    var count = state.nodes.filter(function(n){return n.type===t;}).length;
+    var item=document.createElement("div");
+    item.className="legend-item"+(activeTypes[t]?"":" off");
+    item.innerHTML='<span class="swatch" style="background:'+TYPES[t]+'"></span>'+t+
+      '<span class="cnt">'+count+'</span>';
+    item.addEventListener("click", function(){
+      activeTypes[t]=!activeTypes[t];
+      renderLegend(); updateFilter();
+    });
+    box.appendChild(item);
+  });
+}
+
+/* ============ 标签筛选 ============ */
+function renderTagFilter(){
+  var box=$("tagfilter"); box.innerHTML="";
+  var all=[];
+  state.nodes.forEach(function(n){ (n.tags||[]).forEach(function(t){ if(all.indexOf(t)<0)all.push(t); }); });
+  if(all.length===0){ box.innerHTML='<span style="font-size:12px;color:var(--muted)">暂无标签</span>'; return; }
+  all.forEach(function(t){
+    var c=document.createElement("button");
+    c.className="chip"+(activeTags[t]?" active":"");
+    c.textContent=t;
+    c.addEventListener("click", function(){
+      activeTags[t]=!activeTags[t];
+      renderTagFilter(); updateFilter();
+    });
+    box.appendChild(c);
+  });
+}
+
+/* ============ 时间线 ============ */
+function renderTimeline(){
+  var list=$("tl-list");
+  var ev = state.nodes.filter(function(n){return n.date && n.date.trim();});
+  // 提取日期中的首个数字（支持「2025-01」「纪元999.01」等混合格式）做数值排序
+  function dateNum(d){ var m=(d||"").match(/\d+(\.\d+)?/); return m?parseFloat(m[0]):null; }
+  ev.sort(function(a,b){
+    var na=dateNum(a.date), nb=dateNum(b.date);
+    if(na!==null && nb!==null) return na-nb;
+    if(na===null && nb!==null) return 1;
+    if(na!==null && nb===null) return -1;
+    return a.date.localeCompare(b.date);
+  });
+  if(ev.length===0){ list.innerHTML='<div class="tl-empty">还没有带日期的节点。<br>在节点编辑面板里填上「日期」，它就会出现在时间线上。</div>'; return; }
+  list.innerHTML = ev.map(function(n){
+    return '<div class="tl-item" style="color:'+(TYPES[n.type]||TYPE_FALLBACK)+'">'+
+      '<span class="dot" style="background:'+(TYPES[n.type]||TYPE_FALLBACK)+'"></span>'+
+      '<div class="tl-date">'+esc(n.date)+'</div>'+
+      '<div class="tl-title" data-go="'+n.id+'">'+esc(n.title)+'</div>'+
+      '<div class="tl-meta">类型：'+n.type+(n.tags&&n.tags.length?(' · '+n.tags.join("、")):"")+'</div>'+
+      '<div class="tl-desc">'+(esc(n.content)||"（无描述）")+'</div>'+
+    '</div>';
+  }).join("");
+  Array.prototype.slice.call(list.querySelectorAll('[data-go]')).forEach(function(el){
+    el.addEventListener("click", function(){
+      switchView("canvas");
+      focusNode(el.dataset.go);
+    });
+  });
+}
+function focusNode(id){
+  var n=findNode(id); if(!n) return;
+  var p=n.parent, changed=false;
+  while(p){ var pn=findNode(p); if(!pn) break; if(pn.collapsed){ pn.collapsed=false; changed=true; } p=pn.parent; }
+  if(changed){ save(); renderNodes(); renderEdges(); }
+  var r=stage.getBoundingClientRect();
+  var c=nodeCenter(n);
+  view.panX = r.width/2 - c.x*view.scale;
+  view.panY = r.height/2 - c.y*view.scale;
+  applyTransform();
+  var el=canvas.querySelector('.node[data-id="'+id+'"]');
+  if(el){ el.classList.add("match"); setTimeout(function(){el.classList.remove("match");},1500); }
+}
+
+/* ============ 视图切换 ============ */
+function switchView(v){
+  if(v==="timeline"){
+    $("v-timeline").classList.add("active"); $("v-canvas").classList.remove("active");
+    canvas.style.display="none"; $("timeline").classList.add("show");
+    renderTimeline();
+  } else {
+    $("v-canvas").classList.add("active"); $("v-timeline").classList.remove("active");
+    canvas.style.display="block"; $("timeline").classList.remove("show");
+  }
+}
+
+/* ============ 导入 / 导出 / 清空 ============ */
+function exportJSON(){
+  var data = JSON.stringify(state, null, 2);
+  var blob = new Blob([data], {type:"application/json"});
+  var a=document.createElement("a");
+  var d=new Date(); var pad=function(x){return (x<10?"0":"")+x;};
+  a.download="world-canvas-"+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+".json";
+  a.href=URL.createObjectURL(blob); a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+  toast("已导出备份文件");
+}
+function importJSON(file){
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var obj=JSON.parse(reader.result);
+      if(!obj.nodes || !obj.edges) throw 0;
+      if(!confirm("导入将覆盖当前画布内容，确定继续？")) return;
+      state=obj; if(!state.meta)state.meta={}; if(!state.nodes)state.nodes=[]; if(!state.edges)state.edges=[];
+      if(!state.meta.types || !state.meta.types.length) state.meta.types=DEFAULT_TYPES.slice();
+      if(!state.meta.rels || !state.meta.rels.length) state.meta.rels=DEFAULT_RELS.slice();
+      refreshTypes(); refreshRels();
+      closeEditor(); closeEdgePanel();
+      save(); renderAll(); toast("导入成功");
+    }catch(e){ toast("文件格式不正确"); }
+  };
+  reader.readAsText(file);
+}
+function resetAll(){
+  if(!confirm("确定清空整个世界观画布？此操作不可撤销（除非你有导出备份）。")) return;
+  broadcast({kind:'clear'});
+  state={meta:{title:"我的世界观",updatedAt:0,types:DEFAULT_TYPES.slice(),rels:DEFAULT_RELS.slice()},nodes:[],edges:[]};
+  refreshTypes(); refreshRels();
+  closeEditor(); closeEdgePanel();
+  save(); renderAll(); toast("已清空");
+}
+
+/* ============ 自动排版 ============ */
+function autoLayout(){
+  if(state.nodes.length===0) return;
+  var byType={}; TYPE_KEYS.forEach(function(t){byType[t]=[];});
+  state.nodes.forEach(function(n){ if(!n.parent) (byType[n.type]||(byType[n.type]=[])).push(n); });
+  var col=80, row=90, gapX=300, gapY=240, i=0;
+  TYPE_KEYS.forEach(function(t){
+    byType[t].forEach(function(n){
+      layoutSetPos(n, col + i*gapX, row);
+      layoutChildren(n, n.x+50, n.y+160);
+    });
+    if(byType[t].length) i++;
+  });
+  save(); renderNodes(); renderEdges(); toast("已自动排版");
+}
+function layoutChildren(parent, x, y){
+  childrenOf(parent.id).forEach(function(k, idx){
+    layoutSetPos(k, x + idx*230, y);
+    layoutChildren(k, k.x+50, k.y+160);
+  });
+}
+
+/* ============ 全量渲染 ============ */
+function renderAll(){
+  // renderNodes 内部已调用 applyVisibility / updateFilter(→renderEdges) / applyHighlight，避免重复全量重绘
+  renderNodes(); renderLegend(); renderTagFilter();
+}
+
+/* ============ 事件绑定 ============ */
+function bindUI(){
+  $("menu-btn").addEventListener("click", function(){
+    var sb=document.querySelector(".sidebar"); if(sb) sb.classList.toggle("open");
+  });
+  $("sb-import").addEventListener("click", function(){ $("file-input").click(); });
+  $("sb-export").addEventListener("click", exportJSON);
+  $("sb-reset").addEventListener("click", resetAll);
+  bindTouch();
+  $("btn-add").addEventListener("click", function(){
+    var r=stage.getBoundingClientRect();
+    var w=toWorld(r.width/2, r.height/2);
+    createNodeAt(w.x-100, w.y-40);
+  });
+  $("search").addEventListener("input", function(){
+    searchQ=this.value.trim().toLowerCase(); updateFilter();
+  });
+  $("v-canvas").addEventListener("click", function(){switchView("canvas");});
+  $("v-timeline").addEventListener("click", function(){switchView("timeline");});
+  $("zoom-in").addEventListener("click", function(){ zoomBy(1.15); });
+  $("zoom-out").addEventListener("click", function(){ zoomBy(1/1.15); });
+  $("zoom-fit").addEventListener("click", function(){ view.panX=0;view.panY=0;view.scale=1;applyTransform();save(); });
+  $("btn-layout").addEventListener("click", autoLayout);
+  $("btn-sample").addEventListener("click", function(){
+    if(!confirm("载入示例会覆盖当前画布内容，确定继续？")) return;
+    seedSample(); broadcastFull(); renderAll(); toast("已载入示例数据");
+  });
+  $("btn-share").addEventListener("click", function(){
+    if(location.protocol==='file:'){ toast("需通过服务器访问才能分享协作链接"); return; }
+    var url=location.href;
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(function(){ toast("邀请链接已复制，发给朋友即可一起编辑"); },
+        function(){ toast(url); });
+    } else { toast(url); }
+  });
+  $("btn-export").addEventListener("click", exportJSON);
+  $("btn-import").addEventListener("click", function(){ $("file-input").click(); });
+  $("file-input").addEventListener("change", function(e){ if(e.target.files[0]) importJSON(e.target.files[0]); e.target.value=""; });
+  $("btn-reset").addEventListener("click", resetAll);
+  bindEditorLive();
+  bindEdgePanel();
+  bindCanvas();
+  // 详细文档按钮（编辑面板内）
+  $("e-doc").addEventListener("click", function(){ if(editingId) openDoc(editingId, "edit"); });
+  // 类型下拉切换
+  $("e-types").addEventListener("change", function(){
+    var n=findNode(editingId); if(!n) return;
+    n.type=this.value; save(); renderTypePick(n.type); renderNodes(); renderEdges();
+    broadcast({kind:'updateNode',id:n.id,patch:{type:n.type}});
+  });
+  // 新增自定义类型
+  $("e-addtype").addEventListener("click", function(){
+    var name=(window.prompt("自定义类型名称：","")||"").trim();
+    if(!name) return;
+    if((state.meta.types||[]).some(function(t){return t.name===name;})){ toast("已存在该类型：「"+name+"」"); return; }
+    var color=nextTypeColor();
+    state.meta.types = state.meta.types||[];
+    state.meta.types.push({name:name, color:color});
+    refreshTypes(); save();
+    renderLegend(); renderTagFilter();
+    var n=findNode(editingId);
+    if(n){ n.type=name; renderTypePick(name); renderNodes(); renderEdges(); broadcast({kind:'updateNode',id:n.id,patch:{type:name}}); }
+    broadcast({kind:'updateMeta',patch:{types:state.meta.types}});
+    toast("已新增类型：「"+name+"」");
+  });
+  // 拖动画布开关
+  $("btn-pan").addEventListener("click", function(){
+    panMode=!panMode;
+    this.classList.toggle("active-pan", panMode);
+    toast(panMode? "拖动画布：现在可从任意位置（含节点上）拖动平移，双击仍可编辑" : "已退出拖动画布");
+  });
+  // 文档小界面头部按钮
+  $("dp-edit").addEventListener("click", function(){ docMode="edit"; renderDocPanel(); });
+  $("dp-save").addEventListener("click", saveDoc);
+  $("dp-expand").addEventListener("click", function(){ docLarge=!docLarge; renderDocPanel(); });
+  $("dp-close").addEventListener("click", closeDoc);
+  // 点击空白关闭浮条 / 文档 / 右键菜单
+  document.addEventListener("pointerdown", function(e){
+    var tgt=e.target;
+    if(edgePanelId && tgt && tgt!==edgePanel && !edgePanel.contains(tgt) &&
+       !(tgt.classList&&tgt.classList.contains("edge")) && !(tgt.classList&&tgt.classList.contains("edge-hit"))) closeEdgePanel();
+    if(docId && tgt && !$("doc-panel").contains(tgt)) closeDoc();
+    if(tgt && !$("ctx-menu").contains(tgt)) closeRelMenu();
+    hideEdgeDel();
+  });
+  // 右键空白：关闭菜单
+  document.addEventListener("contextmenu", function(e){
+    if(e.target && e.target!==stage && !stage.contains(e.target)) return;
+    closeRelMenu();
+  });
+  // 右键菜单按钮：选择全部 / 取消全部
+  $("ctx-all").addEventListener("click", selectAllRelFilter);
+  $("ctx-none").addEventListener("click", selectNoneRelFilter);
+  // Delete / Backspace：优先删选中的连线；否则删选中的节点（编辑面板打开时除外，在输入框内不触发）
+  document.addEventListener("keydown", function(e){
+    if(e.key!=="Delete" && e.key!=="Backspace") return;
+    var t=e.target.tagName;
+    if(t==="INPUT"||t==="TEXTAREA"||t==="SELECT") return;
+    if(edgePanelId){ e.preventDefault(); deleteEdge(edgePanelId); }
+    else if(selectedId){ e.preventDefault(); deleteNode(selectedId); }
+  });
+}
+function zoomBy(f){
+  var r=stage.getBoundingClientRect();
+  var cx=r.width/2, cy=r.height/2;
+  var before=toWorld(cx,cy);
+  view.scale=Math.max(0.2,Math.min(3,view.scale*f));
+  view.panX=cx-before.x*view.scale;
+  view.panY=cy-before.y*view.scale;
+  applyTransform(); save();
+}
+
+/* ============ 启动 ============ */
+load();
+applyTransform();
+renderAll();
+bindUI();
+connect();
+})();
+</script>
+</body>
+</html>
